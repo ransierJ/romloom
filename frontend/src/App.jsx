@@ -42,7 +42,9 @@ export default function App() {
   const [usaOnly, setUsaOnly] = React.useState(false)          // arcade only
   const [category, setCategory] = React.useState('')           // arcade only
   const [catList, setCatList] = React.useState([])
-  const arcadeDefaults = React.useRef({ hide_mature: false, usa_only: false })
+  // Arcade filters default ON: a fresh arcade library opens hiding adult/mature
+  // and import-only sets. Saved Settings can still opt out explicitly.
+  const arcadeDefaults = React.useRef({ hide_mature: true, usa_only: true })
   const [sort, setSort] = React.useState('name')
 
   const [collections, setCollections] = React.useState([])
@@ -101,8 +103,10 @@ export default function App() {
   // Arcade filter defaults (applied when an arcade system is opened).
   React.useEffect(() => {
     api.getSettings().then((s) => {
-      if (s && s.arcade) arcadeDefaults.current = {
-        hide_mature: !!s.arcade.hide_mature, usa_only: !!s.arcade.usa_only }
+      const a = (s && s.arcade) || {}
+      // Default ON; only an explicit saved `false` opts out.
+      arcadeDefaults.current = {
+        hide_mature: a.hide_mature !== false, usa_only: a.usa_only !== false }
     }).catch(() => {})
   }, [])
   React.useEffect(() => {
@@ -431,7 +435,7 @@ export default function App() {
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
-          <img className="mark" src="/favicon.png" alt="" width="28" height="28" /><b>ROMLOOM</b><span className="ver">v1.1.1</span>
+          <img className="mark" src="/favicon.png" alt="" width="28" height="28" /><b>ROMLOOM</b><span className="ver">v1.1.2</span>
         </div>
         <div className="tabs">
           <button className={mode === 'library' ? 'on' : ''} onClick={() => setMode('library')}>Systems</button>
@@ -521,10 +525,16 @@ export default function App() {
             <>
               <button className={`btn sm ghost${hideMature ? ' on' : ''}`}
                       onClick={() => setHideMature((v) => !v)}
-                      title="Hide adult / mature arcade games (catver.ini)">hide adult</button>
+                      title={hideMature
+                        ? 'Adult / mature games are hidden — click to show them'
+                        : 'Adult / mature games are showing — click to hide them'}>
+                {hideMature ? 'show adult' : 'hide adult'}</button>
               <button className={`btn sm ghost${usaOnly ? ' on' : ''}`}
                       onClick={() => setUsaOnly((v) => !v)}
-                      title="Hide import-only (Japan / Asia-language) arcade games">US/World</button>
+                      title={usaOnly
+                        ? 'Import-only (Japan / Asia) games are hidden — click to show all regions'
+                        : 'Showing all regions — click to hide import-only games'}>
+                {usaOnly ? 'all regions' : 'US/World'}</button>
               {catList.length > 0 && (
                 <select className="ctl" value={category} onChange={(e) => setCategory(e.target.value)} title="Filter by arcade category">
                   <option value="">all categories</option>
