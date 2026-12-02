@@ -116,20 +116,34 @@ export default function App() {
   // A system filter only applies within one collection — clear it on switch.
   React.useEffect(() => { setCollSystem(null) }, [activeCollection, mode])
 
-  // Changing system clears region/genre filters that may not apply, and loads
-  // the new system's genre facet for the dropdown. Arcade systems additionally
-  // load their category facet and apply the saved arcade filter defaults.
+  // Load the active system's genre/category facets for the dropdowns. Safe to
+  // re-run whenever the systems list is refetched — it touches no filter state.
   React.useEffect(() => {
-    setRegion(''); setGenre(''); setCategory('')
-    if (active) api.genres(active).then(setGenreList).catch(() => setGenreList([]))
-    else setGenreList([])
+    if (!active) { setGenreList([]); setCatList([]); return }
+    api.genres(active).then(setGenreList).catch(() => setGenreList([]))
     const sys = systems.find((s) => s.id === active)
-    if (sys && sys.arcade) {
-      api.categories(active).then(setCatList).catch(() => setCatList([]))
+    if (sys && sys.arcade) api.categories(active).then(setCatList).catch(() => setCatList([]))
+    else setCatList([])
+  }, [active, systems])
+
+  // Reset per-system filters and apply the arcade defaults ONCE per active
+  // system — gated on the system record being loaded so first-load defaults
+  // still apply. Deliberately NOT re-run on every systems refetch: loadSystems()
+  // hands back a new array reference (scan/scrape/mapping refreshes), and
+  // re-running this would clobber the user's manually toggled arcade filters
+  // mid-session, silently un-filtering everything that streams in afterward.
+  const filtersAppliedFor = React.useRef(null)
+  React.useEffect(() => {
+    if (!active) { filtersAppliedFor.current = null; return }
+    const sys = systems.find((s) => s.id === active)
+    if (!sys || filtersAppliedFor.current === active) return
+    filtersAppliedFor.current = active
+    setRegion(''); setGenre(''); setCategory('')
+    if (sys.arcade) {
       setHideMature(arcadeDefaults.current.hide_mature)
       setUsaOnly(arcadeDefaults.current.usa_only)
     } else {
-      setCatList([]); setHideMature(false); setUsaOnly(false)
+      setHideMature(false); setUsaOnly(false)
     }
   }, [active, systems])
 
@@ -417,7 +431,7 @@ export default function App() {
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
-          <img className="mark" src="/favicon.png" alt="" width="28" height="28" /><b>ROMLOOM</b><span className="ver">v1.1.0</span>
+          <img className="mark" src="/favicon.png" alt="" width="28" height="28" /><b>ROMLOOM</b><span className="ver">v1.1.1</span>
         </div>
         <div className="tabs">
           <button className={mode === 'library' ? 'on' : ''} onClick={() => setMode('library')}>Systems</button>
