@@ -27,7 +27,7 @@ from . import (catalog, config, db, export, gametdb, igdb, libretro, mame,
                platforms, scanner, scraper, settings, thumbnails)
 from .scanner import scan
 
-app = FastAPI(title="ROMLoom", version="1.1.3")
+app = FastAPI(title="ROMLoom", version="1.1.4")
 
 # Each threadpool worker gets its own SQLite connection (WAL mode). Sharing one
 # connection across FastAPI's worker threads let two requests running the same
@@ -762,6 +762,17 @@ def mame_refresh():
     count = mame.ingest(_conn) if mame.available() else 0
     _conn.commit()
     return {"fetch": st, "sets": count, **mame.status()}
+
+
+@app.post("/api/mame/dat")
+def mame_fetch_dat(force: bool = False):
+    """Download ARCADE.dat (~34 MB) and tag every arcade game with its real
+    region, replacing the languages.ini proxy for the US/World filter. Unlike a
+    rescan, this re-tags already-indexed games in place via apply_region."""
+    st = mame.fetch_dat(force=force)
+    updated = mame.apply_region(_conn)
+    _conn.commit()
+    return {"fetch": st, "updated": updated, **mame.status()}
 
 
 @app.get("/api/games/{game_id}")

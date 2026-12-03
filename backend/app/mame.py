@@ -198,7 +198,7 @@ def status() -> dict:
         "files": {n: _path(n).is_file() for n in SOURCES},
         "sets": len(data),
         "mature": sum(1 for d in data.values() if d["mature"]),
-        "dat": dat_available(),
+        "dat": dat_meta(),   # {available, version?, mtime?} — real-region source
     }
 
 

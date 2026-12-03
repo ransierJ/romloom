@@ -16,6 +16,8 @@ export default function SettingsDialog({ onClose, onSaved }) {
   const [arcUsaOnly, setArcUsaOnly] = React.useState(true)
   const [mame, setMame] = React.useState(null)
   const [mameBusy, setMameBusy] = React.useState(false)
+  const [datBusy, setDatBusy] = React.useState(false)
+  const [datMsg, setDatMsg] = React.useState(null)
   const [saving, setSaving] = React.useState(false)
   const [msg, setMsg] = React.useState(null)
 
@@ -37,6 +39,20 @@ export default function SettingsDialog({ onClose, onSaved }) {
     setMameBusy(true)
     try { setMame(await api.mameRefresh()) } catch { /* leave prior status */ }
     finally { setMameBusy(false) }
+  }
+
+  // Download the authoritative MAME region list (ARCADE.dat) and tag arcade
+  // games in place — real region replaces the languages.ini guess for US/World.
+  const fetchDat = async () => {
+    setDatBusy(true); setDatMsg(null)
+    try {
+      const r = await api.mameFetchDat()
+      setMame(r)
+      setDatMsg(r.updated != null
+        ? `Applied to ${(r.updated || 0).toLocaleString()} arcade games`
+        : 'Done')
+    } catch { setDatMsg('Download failed') }
+    finally { setDatBusy(false) }
   }
 
   React.useEffect(() => {
@@ -144,6 +160,26 @@ export default function SettingsDialog({ onClose, onSaved }) {
             <input type="checkbox" checked={arcUsaOnly} onChange={(e) => setArcUsaOnly(e.target.checked)} />
             <span>US/World only by default (hide Japan/Asia-language sets)</span>
           </label>
+
+          <div style={{ marginTop: 14 }}>
+            <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+              <b>Region data (ARCADE.dat)</b> —{' '}
+              {mame
+                ? (mame.dat?.available
+                    ? <>present{mame.dat.version ? ` · ${mame.dat.version}` : ''}; US/World uses real region.</>
+                    : 'not downloaded; US/World falls back to a language guess.')
+                : '…'}
+            </p>
+            <p className="muted" style={{ fontSize: 12, margin: '4px 0 8px' }}>
+              Downloads the authoritative MAME region list (~34 MB) and tags your
+              arcade games in place — no rescan needed.
+              {datMsg && <em style={{ fontStyle: 'normal', color: 'var(--ink-faint)' }}> · {datMsg}</em>}
+            </p>
+            <button className="btn sm ghost" onClick={fetchDat} disabled={datBusy}>
+              {datBusy ? 'Downloading…'
+                       : (mame?.dat?.available ? 'Re-apply region data' : 'Download region data (34 MB)')}
+            </button>
+          </div>
 
           <div className="eactions" style={{ marginTop: 16 }}>
             {msg && <span className="muted" style={{ marginRight: 'auto', fontSize: 13 }}>{msg}</span>}
