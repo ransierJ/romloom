@@ -7,6 +7,7 @@ coverage filters) over normalization.
 from __future__ import annotations
 
 import sqlite3
+import threading
 from pathlib import Path
 
 from . import config
@@ -234,7 +235,43 @@ def connect(db_path: Path | None = None) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
+    # Multiple per-thread connections may now contend on writes; wait for the
+    # writer lock instead of raising "database is locked" immediately.
+    conn.execute("PRAGMA busy_timeout=5000")
     return conn
+
+
+class ThreadLocalConnection:
+    """A drop-in ``sqlite3.Connection`` proxy that gives every thread its own
+    real connection.
+
+    FastAPI serves sync endpoints from a worker threadpool. A single shared
+    sqlite3 connection — even with ``check_same_thread=False`` — is NOT safe for
+    concurrent use: two threads running the *same* SQL share one cached prepared
+    statement, so a second ``execute`` can rebind and reset it before the first
+    thread's ``fetchone()`` runs, and request A reads request B's row. That is
+    exactly what made the boxart wall serve one game's cover under another game's
+    tile under load. WAL mode (set in ``connect``) lets independent per-thread
+    connections read concurrently and serialize writes, which is both correct
+    and faster than locking one connection. Attribute access is delegated, so
+    every existing ``_conn.execute(...)`` / ``_conn.commit()`` call site keeps
+    working with no change."""
+
+    def __init__(self, db_path: Path | None = None):
+        self._db_path = db_path
+        self._local = threading.local()
+
+    def _get(self) -> sqlite3.Connection:
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = connect(self._db_path)
+            self._local.conn = conn
+        return conn
+
+    def __getattr__(self, name):
+        # __getattr__ only fires for names not found normally, so the private
+        # attributes above are safe from recursion.
+        return getattr(self._get(), name)
 
 
 def init_db(conn: sqlite3.Connection) -> None:

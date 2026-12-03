@@ -27,12 +27,14 @@ from . import (catalog, config, db, export, gametdb, igdb, libretro, mame,
                platforms, scanner, scraper, settings, thumbnails)
 from .scanner import scan
 
-app = FastAPI(title="ROMLoom", version="1.1.2")
+app = FastAPI(title="ROMLoom", version="1.1.3")
 
-# A single shared connection is fine: SQLite in WAL mode handles our read-mostly,
-# single-writer access pattern, and FastAPI's threadpool is modest.
+# Each threadpool worker gets its own SQLite connection (WAL mode). Sharing one
+# connection across FastAPI's worker threads let two requests running the same
+# SQL collide on a cached prepared statement — one request's fetch returning
+# another's row — which served the wrong game's cover on the boxart wall.
 config.ensure_dirs()
-_conn = db.connect()
+_conn = db.ThreadLocalConnection()
 db.init_db(_conn)
 
 # Guards the one background scan so two can't run at once.
